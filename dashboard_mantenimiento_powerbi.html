@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Plan de Mantenimiento - Meprec GB100</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background:#f5f5f5; }
+    h1 { margin-bottom: 5px; }
+    .filtros, .formulario, .acciones { 
+      background:#fff; padding:10px; margin-bottom:10px; border-radius:6px; 
+      box-shadow:0 1px 3px rgba(0,0,0,0.1);
+    }
+    label { font-size: 0.9rem; margin-right: 8px; }
+    select, input, textarea { margin: 3px 0; padding:4px; font-size:0.9rem; }
+    table { width:100%; border-collapse: collapse; background:#fff; }
+    th, td { border:1px solid #ccc; padding:6px; font-size:0.85rem; }
+    th { background:#e0e0e0; }
+    .estado-pendiente { color:#c62828; font-weight:bold; }
+    .estado-en-proceso { color:#f9a825; font-weight:bold; }
+    .estado-completado { color:#2e7d32; font-weight:bold; }
+    button { padding:5px 10px; margin:3px; font-size:0.85rem; cursor:pointer; }
+    .small { font-size:0.8rem; color:#555; }
+  </style>
+</head>
+<body>
+
+<h1>Plan de Mantenimiento - Meprec GB100</h1>
+<p class="small">App HTML simple para gestionar el plan de mantenimiento semanal (12 meses).</p>
+
+<div class="filtros">
+  <h3>Filtros</h3>
+  <label>Mes:
+    <select id="filtroMes">
+      <option value="Todos">Todos</option>
+      <option>Enero</option><option>Febrero</option><option>Marzo</option>
+      <option>Abril</option><option>Mayo</option><option>Junio</option>
+      <option>Julio</option><option>Agosto</option><option>Septiembre</option>
+      <option>Octubre</option><option>Noviembre</option><option>Diciembre</option>
+    </select>
+  </label>
+  <label>Semana:
+    <select id="filtroSemana">
+      <option value="Todas">Todas</option>
+    </select>
+  </label>
+  <label>Estado:
+    <select id="filtroEstado">
+      <option value="Todos">Todos</option>
+      <option>Pendiente</option>
+      <option>En proceso</option>
+      <option>Completado</option>
+    </select>
+  </label>
+  <button onclick="aplicarFiltros()">Aplicar filtros</button>
+  <button onclick="limpiarFiltros()">Limpiar filtros</button>
+</div>
+
+<div class="formulario">
+  <h3>Nueva / Editar actividad</h3>
+  <input type="hidden" id="indiceEdicion" value="-1" />
+  <div>
+    <label>Mes:
+      <select id="mes">
+        <option>Enero</option><option>Febrero</option><option>Marzo</option>
+        <option>Abril</option><option>Mayo</option><option>Junio</option>
+        <option>Julio</option><option>Agosto</option><option>Septiembre</option>
+        <option>Octubre</option><option>Noviembre</option><option>Diciembre</option>
+      </select>
+    </label>
+    <label>Semana:
+      <input type="number" id="semana" min="1" max="52" value="1" style="width:60px;">
+    </label>
+    <label>Actividad:
+      <input type="text" id="actividad" size="40" placeholder="Ej: Limpieza general externa">
+    </label>
+  </div>
+  <div>
+    <label>Frecuencia:
+      <select id="frecuencia">
+        <option>Semanal</option>
+        <option>Mensual</option>
+        <option>Trimestral</option>
+        <option>Anual</option>
+      </select>
+    </label>
+    <label>Responsable:
+      <input type="text" id="responsable" value="Operario">
+    </label>
+    <label>Estado:
+      <select id="estado">
+        <option>Pendiente</option>
+        <option>En proceso</option>
+        <option>Completado</option>
+      </select>
+    </label>
+  </div>
+  <div>
+    <label>Observaciones:
+      <textarea id="observaciones" rows="2" cols="60"></textarea>
+    </label>
+  </div>
+  <button onclick="guardarActividad()">Guardar</button>
+  <button onclick="cancelarEdicion()">Cancelar edición</button>
+</div>
+
+<div class="acciones">
+  <h3>Datos</h3>
+  <button onclick="cargarPlanBase()">Cargar plan base (52 semanas)</button>
+  <button onclick="exportarJSON()">Exportar JSON</button>
+  <input type="file" id="inputJSON" accept="application/json" onchange="importarJSON(event)">
+  <span class="small">Puedes exportar, modificar y volver a importar.</span>
+</div>
+
+<table id="tabla">
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Mes</th>
+      <th>Semana</th>
+      <th>Actividad</th>
+      <th>Frecuencia</th>
+      <th>Responsable</th>
+      <th>Estado</th>
+      <th>Observaciones</th>
+      <th>Acciones</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+  let actividades = [];
+
+  function renderTabla(lista = actividades) {
+    const tbody = document.querySelector("#tabla tbody");
+    tbody.innerHTML = "";
+    lista.forEach((act, i) => {
+      const tr = document.createElement("tr");
+
+      const tdIndex = document.createElement("td");
+      tdIndex.textContent = i + 1;
+      tr.appendChild(tdIndex);
+
+      ["mes","semana","actividad","frecuencia","responsable","estado","observaciones"]
+        .forEach(campo => {
+          const td = document.createElement("td");
+          td.textContent = act[campo];
+          if (campo === "estado") {
+            td.className = "estado-" + act.estado.toLowerCase().replace(" ", "-");
+          }
+          tr.appendChild(td);
+        });
+
+      const tdAcc = document.createElement("td");
+      const btnEdit = document.createElement("button");
+      btnEdit.textContent = "Editar";
+      btnEdit.onclick = () => editarActividad(i);
+      const btnDel = document.createElement("button");
+      btnDel.textContent = "Eliminar";
+      btnDel.onclick = () => eliminarActividad(i);
+      tdAcc.appendChild(btnEdit);
+      tdAcc.appendChild(btnDel);
+      tr.appendChild(tdAcc);
+
+      tbody.appendChild(tr);
+    });
+
+    actualizarOpcionesSemana();
+  }
+
+  function guardarActividad() {
+    const idx = parseInt(document.getElementById("indiceEdicion").value, 10);
+    const act = {
+      mes: document.getElementById("mes").value,
+      semana: parseInt(document.getElementById("semana").value, 10),
+      actividad: document.getElementById("actividad").value || "Actividad",
+      frecuencia: document.getElementById("frecuencia").value,
+      responsable: document.getElementById("responsable").value || "Operario",
+      estado: document.getElementById("estado").value,
+      observaciones: document.getElementById("observaciones").value || ""
+    };
+
+    if (idx >= 0) {
+      actividades[idx] = act;
+    } else {
+      actividades.push(act);
+    }
+    limpiarFormulario();
+    renderTabla();
+  }
+
+  function editarActividad(i) {
+    const act = actividades[i];
+    document.getElementById("indiceEdicion").value = i;
+    document.getElementById("mes").value = act.mes;
+    document.getElementById("semana").value = act.semana;
+    document.getElementById("actividad").value = act.actividad;
+    document.getElementById("frecuencia").value = act.frecuencia;
+    document.getElementById("responsable").value = act.responsable;
+    document.getElementById("estado").value = act.estado;
+    document.getElementById("observaciones").value = act.observaciones;
+  }
+
+  function eliminarActividad(i) {
+    if (confirm("¿Eliminar esta actividad?")) {
+      actividades.splice(i, 1);
+      renderTabla();
+    }
+  }
+
+  function cancelarEdicion() {
+    limpiarFormulario();
+  }
+
+  function limpiarFormulario() {
+    document.getElementById("indiceEdicion").value = -1;
+    document.getElementById("semana").value = 1;
+    document.getElementById("actividad").value = "";
+    document.getElementById("frecuencia").value = "Semanal";
+    document.getElementById("responsable").value = "Operario";
+    document.getElementById("estado").value = "Pendiente";
+    document.getElementById("observaciones").value = "";
+  }
+
+  function aplicarFiltros() {
+    const mes = document.getElementById("filtroMes").value;
+    const semana = document.getElementById("filtroSemana").value;
+    const estado = document.getElementById("filtroEstado").value;
+
+    const filtradas = actividades.filter(a => {
+      let ok = true;
+      if (mes !== "Todos" && a.mes !== mes) ok = false;
+      if (semana !== "Todas" && a.semana.toString() !== semana) ok = false;
+      if (estado !== "Todos" && a.estado !== estado) ok = false;
+      return ok;
+    });
+
+    renderTabla(filtradas);
+  }
+
+  function limpiarFiltros() {
+    document.getElementById("filtroMes").value = "Todos";
+    document.getElementById("filtroSemana").value = "Todas";
+    document.getElementById("filtroEstado").value = "Todos";
+    renderTabla();
+  }
+
+  function actualizarOpcionesSemana() {
+    const select = document.getElementById("filtroSemana");
+    const semanas = [...new Set(actividades.map(a => a.semana))].sort((a,b)=>a-b);
+    const valorActual = select.value;
+    select.innerHTML = '<option value="Todas">Todas</option>';
+    semanas.forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s;
+      opt.textContent = s;
+      select.appendChild(opt);
+    });
+    if ([...select.options].some(o => o.value === valorActual)) {
+      select.value = valorActual;
+    }
+  }
+
+  function cargarPlanBase() {
+    if (!confirm("Esto reemplazará las actividades actuales. ¿Continuar?")) return;
+    actividades = [];
+
+    const base = [
+      {mes:"Enero", semanas:[1,2,3,4,5], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de tensión del rollo",
+        "Revisión de temperatura de sellado",
+        "Inspección eléctrica básica"
+      ]},
+      {mes:"Febrero", semanas:[6,7,8,9], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Ajuste de presión de sellado",
+        "Revisión de cuchillas de corte"
+      ]},
+      {mes:"Marzo", semanas:[10,11,12,13,14], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de sensores",
+        "Revisión de temperatura de sellado",
+        "Mantenimiento eléctrico preventivo"
+      ]},
+      {mes:"Abril", semanas:[15,16,17,18], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Revisión de cuchillas",
+        "Ajuste de tensión del rollo"
+      ]},
+      {mes:"Mayo", semanas:[19,20,21,22], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de sensores",
+        "Revisión de temperatura de sellado"
+      ]},
+      {mes:"Junio", semanas:[23,24,25,26,27], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Ajuste de presión de sellado",
+        "Revisión de cuchillas",
+        "Mantenimiento mecánico preventivo"
+      ]},
+      {mes:"Julio", semanas:[28,29,30,31], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de sensores",
+        "Revisión de temperatura de sellado"
+      ]},
+      {mes:"Agosto", semanas:[32,33,34,35], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Ajuste de tensión del rollo",
+        "Revisión de cuchillas"
+      ]},
+      {mes:"Septiembre", semanas:[36,37,38,39,40], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de sensores",
+        "Revisión de temperatura de sellado",
+        "Mantenimiento eléctrico preventivo"
+      ]},
+      {mes:"Octubre", semanas:[41,42,43,44], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Ajuste de presión de sellado",
+        "Revisión de cuchillas"
+      ]},
+      {mes:"Noviembre", semanas:[45,46,47,48], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Verificación de sensores",
+        "Revisión de temperatura de sellado"
+      ]},
+      {mes:"Diciembre", semanas:[49,50,51,52], acts:[
+        "Limpieza general externa",
+        "Lubricación de guías y ejes",
+        "Ajuste de tensión del rollo",
+        "Mantenimiento general anual"
+      ]}
+    ];
+
+    base.forEach(b => {
+      b.semanas.forEach((sem, idx) => {
+        const actividad = b.acts[Math.min(idx, b.acts.length-1)];
+        actividades.push({
+          mes: b.mes,
+          semana: sem,
+          actividad,
+          frecuencia: idx === b.semanas.length-1 && (actividad.includes("anual") || actividad.includes("general anual")) ? "Anual" :
+                      (actividad.includes("Trimestral") || actividad.includes("preventivo")) ? "Trimestral" :
+                      (actividad.includes("eléctrico") || actividad.includes("mecánico")) ? "Trimestral" :
+                      (sem % 4 === 1 ? "Mensual" : "Semanal"),
+          responsable: actividad.toLowerCase().includes("eléctrico") || actividad.toLowerCase().includes("mecánico") ? "Mantenimiento" : "Operario",
+          estado: "Pendiente",
+          observaciones: ""
+        });
+      });
+    });
+
+    renderTabla();
+  }
+
+  function exportarJSON() {
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(actividades, null, 2));
+    const a = document.createElement("a");
+    a.setAttribute("href", dataStr);
+    a.setAttribute("download", "plan_mantenimiento_meprec_gb100.json");
+    a.click();
+  }
+
+  function importarJSON(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (Array.isArray(data)) {
+          actividades = data;
+          renderTabla();
+        } else {
+          alert("El archivo JSON no tiene el formato esperado.");
+        }
+      } catch (err) {
+        alert("Error al leer JSON: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // Inicial
+  renderTabla();
+</script>
+
+</body>
+</html>
